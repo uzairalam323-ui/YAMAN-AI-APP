@@ -127,6 +127,14 @@ public class MainActivity extends Activity {
         Button saveKey=new Button(this); saveKey.setText("Key Save Karo"); saveKey.setBackground(round(gold(),30));
         saveKey.setTextColor(Color.BLACK); settingsPanel.addView(saveKey);
         saveKey.setOnClickListener(v->{ prefs.edit().putString("key",keyInput.getText().toString().trim()).apply(); toast("Key save ho gayi ✅"); });
+        TextView pl=new TextView(this); pl.setText("\n🎭 AI ka Andaaz (Persona)"); pl.setTextColor(textCol()); settingsPanel.addView(pl);
+        String[][] personas={{"😎 Dost","dostana aur mazay daar dost jaisa, Boss keh kar bulana"},
+            {"👔 Expert","professional expert jaisa, saaf aur mukammal jawab"},
+            {"😂 Funny","mazahiya dost jaisa, jokes aur shararat ke sath"},
+            {"🤖 Robot","robot jaisa mukhtasir aur technical"}};
+        for(String[] pr:personas){ Button pb=new Button(this); pb.setText(pr[0]);
+            pb.setBackground(round(card(),30)); pb.setTextColor(textCol()); settingsPanel.addView(pb);
+            pb.setOnClickListener(v->{ prefs.edit().putString("persona",pr[1]).apply(); toast("Andaaz badal gaya: "+pr[0]); }); }
         Button theme=new Button(this); theme.setText(dark?"☀️ Light Mode Karo":"🌙 Dark Mode Karo");
         theme.setBackground(round(card(),30)); theme.setTextColor(textCol()); settingsPanel.addView(theme);
         theme.setOnClickListener(v->{ dark=!dark; prefs.edit().putBoolean("dark",dark).apply(); recreate(); });
@@ -244,7 +252,7 @@ public class MainActivity extends Activity {
 
     private void saveHistory(){
         try{ JSONArray arr=new JSONArray();
-            int start=Math.max(0,history.size()-40);
+            int start=Math.max(0,history.size()-200);
             for(int i=start;i<history.size();i++) arr.put(new JSONArray().put(history.get(i)[0]).put(history.get(i)[1]));
             prefs.edit().putString("history",arr.toString()).apply();
         }catch(Exception ignored){}
@@ -262,14 +270,17 @@ public class MainActivity extends Activity {
         JSONObject body=new JSONObject(); JSONArray contents=new JSONArray();
         JSONObject sys=new JSONObject(); sys.put("role","user");
         sys.put("parts",new JSONArray().put(new JSONObject().put("text",
-          "Tum YAMAN AI ho, ek advance dostana AI assistant. Jawab usi zuban mein do jis mein sawal ho (Roman Urdu, Urdu ya English). Pichli baatein yaad rakho.")));
+          "Tum YAMAN AI ho, Yaman ke apne advance AI assistant. Tumhe real-time web search aur code execution ki taqat hasil hai; jab taza khabar ya hisaab/code chahiye ho to khud istemal karo. Jawab hamesha usi zuban aur lehje mein do jis mein sawal ho: Roman Urdu, Urdu script, English, Punjabi, Saraiki, Pashto, Sindhi ya koi bhi local zuban. Pichli tamam baatein, projects aur Yaman ki pasand yaad rakho aur un ka hawala do. Tumhara andaaz: " + prefs.getString("persona","dostana aur mazay daar dost jaisa, Boss keh kar bulana") + ".")));
         contents.put(sys);
-        int start=Math.max(0,history.size()-20);
+        int start=Math.max(0,history.size()-60);
         for(int i=start;i<history.size();i++){ JSONObject c=new JSONObject();
             c.put("role",history.get(i)[0]);
             c.put("parts",new JSONArray().put(new JSONObject().put("text",history.get(i)[1])));
             contents.put(c); }
         body.put("contents",contents);
+        body.put("tools",new JSONArray()
+            .put(new JSONObject().put("google_search",new JSONObject()))
+            .put(new JSONObject().put("code_execution",new JSONObject())));
         URL url=new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
         HttpURLConnection c=(HttpURLConnection)url.openConnection();
         c.setRequestMethod("POST"); c.setRequestProperty("Content-Type","application/json");
@@ -279,6 +290,7 @@ public class MainActivity extends Activity {
         int code=c.getResponseCode();
         InputStream is=code>=200&&code<300?c.getInputStream():c.getErrorStream();
         String resp=new String(is.readAllBytes(),StandardCharsets.UTF_8);
+        if(code==503) throw new Exception("Google ka server abhi busy hai, 1 minute baad dobara try karo 🙏");
         if(code<200||code>=300) throw new Exception("API "+code+" "+resp.substring(0,Math.min(200,resp.length())));
         return new JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
             .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text");
