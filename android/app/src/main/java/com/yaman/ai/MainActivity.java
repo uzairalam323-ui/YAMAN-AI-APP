@@ -1,258 +1,298 @@
 package com.yaman.ai;
 import android.app.Activity;
-import android.content.SharedPreferences;
+import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Bundle;
-import android.util.Base64;
+import android.net.Uri;
+import android.os.*;
+import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.util.*;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private LinearLayout chatBox;
-    private EditText input, keyInput;
-    private ScrollView scroll;
+    private LinearLayout chatBox, imageBox, root;
+    private EditText input, imgInput, keyInput;
+    private ScrollView chatScroll, imgScroll;
+    private FrameLayout content;
+    private LinearLayout chatPanel, imagePanel, settingsPanel;
+    private Button navChat, navImage, navSettings;
     private SharedPreferences prefs;
-    private boolean imageMode = false;
-    private Button chatBtn, imgBtn;
+    private TextToSpeech tts;
+    private final List<String[]> history = new ArrayList<>();
+    private boolean dark = true;
 
-    private GradientDrawable round(int color, int r) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color); d.setCornerRadius(r); return d;
-    }
+    private int bg() { return dark ? Color.parseColor("#0B0620") : Color.parseColor("#FFF7E6"); }
+    private int card() { return dark ? Color.parseColor("#182238") : Color.WHITE; }
+    private int textCol() { return dark ? Color.WHITE : Color.parseColor("#1A1A2E"); }
+    private int gold() { return Color.parseColor("#FFD166"); }
+    private GradientDrawable round(int c,int r){ GradientDrawable d=new GradientDrawable(); d.setColor(c); d.setCornerRadius(r); return d; }
 
-    protected void onCreate(Bundle b) {
+    protected void onCreate(Bundle b){
         super.onCreate(b);
-        prefs = getSharedPreferences("yaman", MODE_PRIVATE);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{Color.parseColor("#0B0620"), Color.parseColor("#071A2E"), Color.parseColor("#1A0B2E")});
-        root.setBackground(bg);
-        root.setPadding(30, 40, 30, 26);
-
-        TextView avatar = new TextView(this);
-        avatar.setText("🤖");
-        avatar.setTextSize(52);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(round(Color.parseColor("#FFD166"), 200));
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(190,190);
-        alp.gravity = Gravity.CENTER_HORIZONTAL;
-        alp.setMargins(0,10,0,14);
-        root.addView(avatar, alp);
-        android.view.animation.TranslateAnimation bounce =
-            new android.view.animation.TranslateAnimation(0,0,0,-16);
-        bounce.setDuration(700);
-        bounce.setRepeatMode(android.view.animation.Animation.REVERSE);
-        bounce.setRepeatCount(android.view.animation.Animation.INFINITE);
-        avatar.startAnimation(bounce);
-
-        TextView title = new TextView(this);
-        title.setText("✦  YAMAN AI  ✦");
-        title.setTextColor(Color.parseColor("#FFD166"));
-        title.setTextSize(34); title.setGravity(Gravity.CENTER);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("⚡ Advance AI  •  Chat  •  Image Creation ⚡");
-        sub.setTextColor(Color.parseColor("#8E9BB5"));
-        sub.setGravity(Gravity.CENTER); sub.setPadding(0,4,0,18);
-        root.addView(sub);
-
-        keyInput = new EditText(this);
-        keyInput.setHint("Gemini API Key (ek dafa likho)");
-        keyInput.setHintTextColor(Color.GRAY);
-        keyInput.setTextColor(Color.WHITE);
-        keyInput.setText(prefs.getString("key",""));
-        keyInput.setBackground(round(Color.parseColor("#131B2E"), 28));
-        keyInput.setPadding(28,18,28,18);
-        root.addView(keyInput);
-        Button keyBtn = new Button(this);
-        keyBtn.setText("🔑 API Key save hai — badalne ke liye dabao");
-        keyBtn.setTextColor(Color.parseColor("#8E9BB5"));
-        keyBtn.setBackgroundColor(Color.TRANSPARENT);
-        root.addView(keyBtn);
-        if (!keyInput.getText().toString().trim().isEmpty()) keyInput.setVisibility(View.GONE);
-        else keyBtn.setVisibility(View.GONE);
-        keyBtn.setOnClickListener(v -> { keyInput.setVisibility(View.VISIBLE); keyBtn.setVisibility(View.GONE); });
-
-        LinearLayout modes = new LinearLayout(this);
-        modes.setPadding(0,20,0,10);
-        chatBtn = new Button(this); chatBtn.setText("💬 Chat");
-        imgBtn = new Button(this); imgBtn.setText("🎨 Image Banao");
-        modes.addView(chatBtn, new LinearLayout.LayoutParams(0,-2,1f));
-        modes.addView(imgBtn, new LinearLayout.LayoutParams(0,-2,1f));
-        root.addView(modes);
-        chatBtn.setOnClickListener(v -> setMode(false));
-        imgBtn.setOnClickListener(v -> setMode(true));
-
-        scroll = new ScrollView(this);
-        chatBox = new LinearLayout(this);
-        chatBox.setOrientation(LinearLayout.VERTICAL);
-        chatBox.setPadding(4,10,4,10);
-        scroll.addView(chatBox);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1,0,1f));
-
-        input = new EditText(this);
-        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
-        LinearLayout chips = new LinearLayout(this);
-        String[] ideas = {"Ek kahani sunao", "Motivational quote do", "Ek pyari si tasveer banao", "Mujhe English sikhao"};
-        for (String idea : ideas) {
-            Button chip = new Button(this);
-            chip.setText(idea);
-            chip.setTextColor(Color.parseColor("#FFD166"));
-            chip.setBackground(round(Color.parseColor("#1B2440"), 40));
-            chip.setOnClickListener(v -> input.setText(idea));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2,-2);
-            clp.setMargins(0,6,14,10);
-            chips.addView(chip, clp);
-        }
-        chipScroll.addView(chips);
-        root.addView(chipScroll);
-
-        LinearLayout row = new LinearLayout(this);
-        input.setHint("Apna sawal likho...");
-        input.setHintTextColor(Color.GRAY);
-        input.setTextColor(Color.WHITE);
-        input.setBackground(round(Color.parseColor("#131B2E"), 36));
-        input.setPadding(30,20,30,20);
-        row.addView(input, new LinearLayout.LayoutParams(0,-2,1f));
-        Button send = new Button(this);
-        send.setText("➤");
-        send.setTextColor(Color.BLACK);
-        send.setBackground(round(Color.parseColor("#FFD166"), 60));
-        row.addView(send, new LinearLayout.LayoutParams(130,130));
-        root.addView(row);
+        prefs=getSharedPreferences("yaman",MODE_PRIVATE);
+        dark=prefs.getBoolean("dark",true);
+        tts=new TextToSpeech(this,s->{});
+        root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        buildHeader(); buildContent(); buildNav();
         setContentView(root);
-        setMode(false);
-        bubble("Assalam o Alaikum! Main YAMAN AI hun.\nChat mode mein sawal pocho, Image mode mein tasveer banao.", false);
-        send.setOnClickListener(v -> sendMessage());
+        loadHistory(); showPanel(0);
+        if(history.isEmpty()) bubble(chatBox,chatScroll,"Assalam o Alaikum! Main YAMAN AI hun. Kuch bhi pocho, main yaad bhi rakhunga.",false);
     }
 
-    private void setMode(boolean img) {
-        imageMode = img;
-        chatBtn.setBackground(round(img ? Color.parseColor("#131B2E") : Color.parseColor("#FFD166"), 30));
-        imgBtn.setBackground(round(img ? Color.parseColor("#FFD166") : Color.parseColor("#131B2E"), 30));
-        chatBtn.setTextColor(img ? Color.WHITE : Color.BLACK);
-        imgBtn.setTextColor(img ? Color.BLACK : Color.WHITE);
-        input.setHint(img ? "Tasveer ki tafseel likho..." : "Apna sawal likho...");
+    private void buildHeader(){
+        LinearLayout head=new LinearLayout(this); head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.CENTER); head.setPadding(30,36,30,10);
+        TextView avatar=new TextView(this); avatar.setText("🤖"); avatar.setTextSize(46);
+        avatar.setGravity(Gravity.CENTER); avatar.setBackground(round(gold(),200));
+        LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(170,170); alp.gravity=Gravity.CENTER_HORIZONTAL;
+        head.addView(avatar,alp);
+        android.view.animation.TranslateAnimation bounce=new android.view.animation.TranslateAnimation(0,0,0,-14);
+        bounce.setDuration(700); bounce.setRepeatMode(android.view.animation.Animation.REVERSE);
+        bounce.setRepeatCount(android.view.animation.Animation.INFINITE); avatar.startAnimation(bounce);
+        TextView title=new TextView(this); title.setText("✦ YAMAN AI ✦"); title.setTextSize(32);
+        title.setTextColor(gold()); title.setGravity(Gravity.CENTER); title.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(title);
+        TextView sub=new TextView(this); sub.setText("⚡ Advance AI • Chat • Image • Voice ⚡");
+        sub.setTextColor(Color.parseColor("#8E9BB5")); sub.setGravity(Gravity.CENTER);
+        head.addView(sub); root.addView(head);
+        applyBg();
+    }
+    private void applyBg(){
+        GradientDrawable bgd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+          dark? new int[]{Color.parseColor("#0B0620"),Color.parseColor("#071A2E"),Color.parseColor("#1A0B2E")}
+              : new int[]{Color.parseColor("#FFF7E6"),Color.parseColor("#FFE8C2"),Color.parseColor("#FFF1F6")});
+        root.setBackground(bgd);
     }
 
-    private TextView bubble(String text, boolean mine) {
-        final TextView[] holder = new TextView[1];
-        runOnUiThread(() -> {
-            TextView t = new TextView(this);
-            holder[0] = t;
-            t.setText(text); t.setTextSize(16);
-            t.setTextColor(mine ? Color.BLACK : Color.WHITE);
-            t.setBackground(round(mine ? Color.parseColor("#FFD166") : Color.parseColor("#182238"), 34));
-            t.setPadding(28,20,28,20);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2,-2);
-            lp.gravity = mine ? Gravity.END : Gravity.START;
-            lp.setMargins(mine?90:0, 8, mine?0:90, 8);
-            chatBox.addView(t, lp);
-            scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+    private LinearLayout panel(){ LinearLayout p=new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL); p.setPadding(28,8,28,8); return p; }
+
+    private void buildContent(){
+        content=new FrameLayout(this);
+        root.addView(content,new LinearLayout.LayoutParams(-1,0,1f));
+        // CHAT PANEL
+        chatPanel=panel();
+        chatScroll=new ScrollView(this); chatBox=new LinearLayout(this); chatBox.setOrientation(LinearLayout.VERTICAL);
+        chatScroll.addView(chatBox); chatPanel.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1f));
+        HorizontalScrollView cs=new HorizontalScrollView(this); LinearLayout chips=new LinearLayout(this);
+        String[] ideas={"Ek kahani sunao","Motivational quote do","Mujhe English sikhao","Ek joke sunao"};
+        for(String idea:ideas){ Button chip=new Button(this); chip.setText(idea); chip.setTextColor(gold());
+            chip.setBackground(round(Color.parseColor("#1B2440"),40));
+            chip.setOnClickListener(v->input.setText(idea));
+            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-2,-2); clp.setMargins(0,6,14,10);
+            chips.addView(chip,clp); }
+        cs.addView(chips); chatPanel.addView(cs);
+        LinearLayout row=new LinearLayout(this);
+        Button mic=new Button(this); mic.setText("🎤"); mic.setBackground(round(card(),60));
+        row.addView(mic,new LinearLayout.LayoutParams(120,120));
+        input=new EditText(this); input.setHint("Apna sawal likho..."); input.setTextColor(textCol());
+        input.setHintTextColor(Color.GRAY); input.setBackground(round(card(),36)); input.setPadding(30,20,30,20);
+        row.addView(input,new LinearLayout.LayoutParams(0,-2,1f));
+        Button send=new Button(this); send.setText("➤"); send.setTextColor(Color.BLACK); send.setBackground(round(gold(),60));
+        row.addView(send,new LinearLayout.LayoutParams(130,130)); chatPanel.addView(row);
+        send.setOnClickListener(v->sendChat());
+        mic.setOnClickListener(v->{
+            Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            try{ startActivityForResult(i,7); }catch(Exception e){ toast("Voice is phone mein nahi chal rahi"); }
         });
-        return holder[0];
+        content.addView(chatPanel);
+        // IMAGE PANEL
+        imagePanel=panel();
+        imgScroll=new ScrollView(this); imageBox=new LinearLayout(this); imageBox.setOrientation(LinearLayout.VERTICAL);
+        imgScroll.addView(imageBox); imagePanel.addView(imgScroll,new LinearLayout.LayoutParams(-1,0,1f));
+        bubble(imageBox,imgScroll,"🎨 Tasveer ki tafseel likho, main bana dunga. Tasveer par dabane se gallery mein save ho jayegi.",false);
+        LinearLayout irow=new LinearLayout(this);
+        imgInput=new EditText(this); imgInput.setHint("Tasveer ki tafseel likho..."); imgInput.setTextColor(textCol());
+        imgInput.setHintTextColor(Color.GRAY); imgInput.setBackground(round(card(),36)); imgInput.setPadding(30,20,30,20);
+        irow.addView(imgInput,new LinearLayout.LayoutParams(0,-2,1f));
+        Button isend=new Button(this); isend.setText("🎨"); isend.setBackground(round(gold(),60));
+        irow.addView(isend,new LinearLayout.LayoutParams(130,130)); imagePanel.addView(irow);
+        isend.setOnClickListener(v->sendImage());
+        content.addView(imagePanel);
+        // SETTINGS PANEL
+        settingsPanel=panel();
+        TextView st=new TextView(this); st.setText("⚙️ Settings"); st.setTextSize(24); st.setTextColor(gold());
+        st.setTypeface(Typeface.DEFAULT_BOLD); settingsPanel.addView(st);
+        TextView kl=new TextView(this); kl.setText("\nGemini API Key"); kl.setTextColor(textCol()); settingsPanel.addView(kl);
+        keyInput=new EditText(this); keyInput.setText(prefs.getString("key","")); keyInput.setTextColor(textCol());
+        keyInput.setBackground(round(card(),28)); keyInput.setPadding(28,18,28,18); settingsPanel.addView(keyInput);
+        Button saveKey=new Button(this); saveKey.setText("Key Save Karo"); saveKey.setBackground(round(gold(),30));
+        saveKey.setTextColor(Color.BLACK); settingsPanel.addView(saveKey);
+        saveKey.setOnClickListener(v->{ prefs.edit().putString("key",keyInput.getText().toString().trim()).apply(); toast("Key save ho gayi ✅"); });
+        Button theme=new Button(this); theme.setText(dark?"☀️ Light Mode Karo":"🌙 Dark Mode Karo");
+        theme.setBackground(round(card(),30)); theme.setTextColor(textCol()); settingsPanel.addView(theme);
+        theme.setOnClickListener(v->{ dark=!dark; prefs.edit().putBoolean("dark",dark).apply(); recreate(); });
+        Button clear=new Button(this); clear.setText("🗑️ Chat History Saaf Karo");
+        clear.setBackground(round(card(),30)); clear.setTextColor(textCol()); settingsPanel.addView(clear);
+        clear.setOnClickListener(v->{ history.clear(); prefs.edit().remove("history").apply(); chatBox.removeAllViews();
+            bubble(chatBox,chatScroll,"History saaf ho gayi. Nayi baat shuru karte hain!",false); toast("History saaf ✅"); });
+        TextView about=new TextView(this);
+        about.setText("\nYAMAN AI v2.0\nChat, Image Creation, Voice aur Memory ke sath.\nBanaya gaya Yaman ke liye ❤️");
+        about.setTextColor(Color.parseColor("#8E9BB5")); settingsPanel.addView(about);
+        content.addView(settingsPanel);
     }
 
-    private void showImage(Bitmap bmp) {
-        runOnUiThread(() -> {
-            ImageView iv = new ImageView(this);
-            iv.setImageBitmap(bmp);
-            iv.setAdjustViewBounds(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
-            lp.setMargins(0,10,60,10);
-            chatBox.addView(iv, lp);
-            scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+    private void buildNav(){
+        LinearLayout nav=new LinearLayout(this); nav.setPadding(16,10,16,22);
+        navChat=new Button(this); navChat.setText("💬 Chat");
+        navImage=new Button(this); navImage.setText("🎨 Image");
+        navSettings=new Button(this); navSettings.setText("⚙️ Settings");
+        nav.addView(navChat,new LinearLayout.LayoutParams(0,-2,1f));
+        nav.addView(navImage,new LinearLayout.LayoutParams(0,-2,1f));
+        nav.addView(navSettings,new LinearLayout.LayoutParams(0,-2,1f));
+        root.addView(nav);
+        navChat.setOnClickListener(v->showPanel(0));
+        navImage.setOnClickListener(v->showPanel(1));
+        navSettings.setOnClickListener(v->showPanel(2));
+    }
+    private void showPanel(int i){
+        chatPanel.setVisibility(i==0?View.VISIBLE:View.GONE);
+        imagePanel.setVisibility(i==1?View.VISIBLE:View.GONE);
+        settingsPanel.setVisibility(i==2?View.VISIBLE:View.GONE);
+        Button[] bs={navChat,navImage,navSettings};
+        for(int j=0;j<3;j++){ bs[j].setBackground(round(j==i?gold():card(),30));
+            bs[j].setTextColor(j==i?Color.BLACK:textCol()); }
+    }
+
+    private TextView bubble(LinearLayout box,ScrollView sc,String text,boolean mine){
+        final TextView[] h=new TextView[1];
+        runOnUiThread(()->{ TextView t=new TextView(this); h[0]=t; t.setText(text); t.setTextSize(16);
+            t.setTextColor(mine?Color.BLACK:textCol());
+            t.setBackground(round(mine?gold():card(),34)); t.setPadding(28,20,28,20);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+            lp.gravity=mine?Gravity.END:Gravity.START; lp.setMargins(mine?90:0,8,mine?0:90,8);
+            box.addView(t,lp); sc.post(()->sc.fullScroll(ScrollView.FOCUS_DOWN)); });
+        return h[0];
+    }
+    private void toast(String m){ Toast.makeText(this,m,Toast.LENGTH_SHORT).show(); }
+
+    private TextView typing(LinearLayout box,ScrollView sc,String label){
+        TextView t=bubble(box,sc,label,false);
+        Handler handler=new Handler(Looper.getMainLooper()); int[] d={0}; Runnable[] anim=new Runnable[1];
+        anim[0]=()->{ d[0]=(d[0]+1)%4; StringBuilder sb=new StringBuilder(label);
+            for(int i=0;i<d[0];i++) sb.append(".");
+            if(t!=null) t.setText(sb.toString()); handler.postDelayed(anim[0],450); };
+        handler.postDelayed(anim[0],450);
+        t.setTag(new Object[]{handler,anim[0]});
+        return t;
+    }
+    private void stopTyping(LinearLayout box,TextView t){
+        if(t==null) return; Object[] o=(Object[])t.getTag();
+        if(o!=null) ((Handler)o[0]).removeCallbacks((Runnable)o[1]);
+        runOnUiThread(()->box.removeView(t));
+    }
+
+    private void sendChat(){
+        String q=input.getText().toString().trim(); if(q.isEmpty()) return;
+        String key=prefs.getString("key","");
+        if(key.isEmpty()){ bubble(chatBox,chatScroll,"Pehle Settings mein apni Gemini API key save karo ⚙️",false); showPanel(2); return; }
+        input.setText(""); bubble(chatBox,chatScroll,q,true);
+        history.add(new String[]{"user",q});
+        TextView ty=typing(chatBox,chatScroll,"✍️ Likh raha hun");
+        Executors.newSingleThreadExecutor().execute(()->{
+            try{ String ans=askGemini(key); stopTyping(chatBox,ty);
+                TextView b=bubble(chatBox,chatScroll,ans,false);
+                history.add(new String[]{"model",ans}); saveHistory();
+                runOnUiThread(()->{ if(b!=null) b.setOnLongClickListener(v->{
+                    tts.speak(ans,TextToSpeech.QUEUE_FLUSH,null,"yaman"); return true; }); });
+            }catch(Exception e){ stopTyping(chatBox,ty); bubble(chatBox,chatScroll,"Error: "+e.getMessage(),false); }
         });
     }
 
-    private void sendMessage() {
-        String q = input.getText().toString().trim();
-        String key = keyInput.getText().toString().trim();
-        if (q.isEmpty()) return;
-        if (key.isEmpty()) { bubble("Pehle upar apni Gemini API key likho.", false); return; }
-        prefs.edit().putString("key", key).apply();
-        input.setText("");
-        bubble(q, true);
-        final TextView typing = bubble(imageMode ? "🎨 Tasveer bana raha hun" : "✍️ Likh raha hun", false);
-        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
-        final int[] dots = {0};
-        final Runnable[] anim = new Runnable[1];
-        anim[0] = () -> {
-            dots[0] = (dots[0] + 1) % 4;
-            StringBuilder sb = new StringBuilder(imageMode ? "🎨 Tasveer bana raha hun" : "✍️ Likh raha hun");
-            for (int i=0;i<dots[0];i++) sb.append(".");
-            if (typing != null) typing.setText(sb.toString());
-            handler.postDelayed(anim[0], 450);
-        };
-        handler.postDelayed(anim[0], 450);
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                if (imageMode) showImage(makeImage(key, q));
-                else bubble(askGemini(key, q), false);
-            } catch (Exception e) {
-                bubble("Error: " + e.getMessage(), false);
-            } finally {
-                handler.removeCallbacks(anim[0]);
-                runOnUiThread(() -> { if (typing != null) chatBox.removeView(typing); });
-            }
+    private void sendImage(){
+        String q=imgInput.getText().toString().trim(); if(q.isEmpty()) return;
+        imgInput.setText(""); bubble(imageBox,imgScroll,q,true);
+        TextView ty=typing(imageBox,imgScroll,"🎨 Tasveer bana raha hun");
+        Executors.newSingleThreadExecutor().execute(()->{
+            try{ Bitmap bmp=makeImage(q); stopTyping(imageBox,ty);
+                runOnUiThread(()->{ ImageView iv=new ImageView(this); iv.setImageBitmap(bmp); iv.setAdjustViewBounds(true);
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,10,40,10);
+                    imageBox.addView(iv,lp);
+                    iv.setOnClickListener(v->saveToGallery(bmp));
+                    imgScroll.post(()->imgScroll.fullScroll(ScrollView.FOCUS_DOWN)); });
+                bubble(imageBox,imgScroll,"Tasveer tayyar hai 🎉 Save karne ke liye tasveer par dabao.",false);
+            }catch(Exception e){ stopTyping(imageBox,ty); bubble(imageBox,imgScroll,"Error: "+e.getMessage(),false); }
         });
     }
 
-    private JSONObject callApi(String key, String model, JSONObject body) throws Exception {
-        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
-        HttpURLConnection c = (HttpURLConnection) url.openConnection();
-        c.setRequestMethod("POST");
-        c.setRequestProperty("Content-Type","application/json");
-        c.setRequestProperty("x-goog-api-key", key);
-        c.setDoOutput(true);
+    private void saveToGallery(Bitmap bmp){
+        try{ ContentValues cv=new ContentValues();
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME,"YAMAN-AI-"+System.currentTimeMillis()+".jpg");
+            cv.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
+            if(Build.VERSION.SDK_INT>=29) cv.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/YAMAN AI");
+            Uri uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,cv);
+            try(OutputStream os=getContentResolver().openOutputStream(uri)){ bmp.compress(Bitmap.CompressFormat.JPEG,95,os); }
+            toast("Gallery mein save ho gayi ✅");
+        }catch(Exception e){ toast("Save nahi hui: "+e.getMessage()); }
+    }
+
+    protected void onActivityResult(int req,int res,Intent data){
+        super.onActivityResult(req,res,data);
+        if(req==7 && res==RESULT_OK && data!=null){
+            ArrayList<String> r=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if(r!=null && !r.isEmpty()) input.setText(r.get(0));
+        }
+    }
+
+    private void saveHistory(){
+        try{ JSONArray arr=new JSONArray();
+            int start=Math.max(0,history.size()-40);
+            for(int i=start;i<history.size();i++) arr.put(new JSONArray().put(history.get(i)[0]).put(history.get(i)[1]));
+            prefs.edit().putString("history",arr.toString()).apply();
+        }catch(Exception ignored){}
+    }
+    private void loadHistory(){
+        try{ String s=prefs.getString("history",""); if(s.isEmpty()) return;
+            JSONArray arr=new JSONArray(s);
+            for(int i=0;i<arr.length();i++){ JSONArray p=arr.getJSONArray(i);
+                history.add(new String[]{p.getString(0),p.getString(1)});
+                bubble(chatBox,chatScroll,p.getString(1),p.getString(0).equals("user")); }
+        }catch(Exception ignored){}
+    }
+
+    private String askGemini(String key) throws Exception {
+        JSONObject body=new JSONObject(); JSONArray contents=new JSONArray();
+        JSONObject sys=new JSONObject(); sys.put("role","user");
+        sys.put("parts",new JSONArray().put(new JSONObject().put("text",
+          "Tum YAMAN AI ho, ek advance dostana AI assistant. Jawab usi zuban mein do jis mein sawal ho (Roman Urdu, Urdu ya English). Pichli baatein yaad rakho.")));
+        contents.put(sys);
+        int start=Math.max(0,history.size()-20);
+        for(int i=start;i<history.size();i++){ JSONObject c=new JSONObject();
+            c.put("role",history.get(i)[0]);
+            c.put("parts",new JSONArray().put(new JSONObject().put("text",history.get(i)[1])));
+            contents.put(c); }
+        body.put("contents",contents);
+        URL url=new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
+        HttpURLConnection c=(HttpURLConnection)url.openConnection();
+        c.setRequestMethod("POST"); c.setRequestProperty("Content-Type","application/json");
+        c.setRequestProperty("x-goog-api-key",key); c.setDoOutput(true);
         c.setConnectTimeout(30000); c.setReadTimeout(120000);
-        try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = c.getResponseCode();
-        InputStream is = code>=200 && code<300 ? c.getInputStream() : c.getErrorStream();
-        String resp = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        if (code<200 || code>=300) throw new Exception("API " + code + " " + resp.substring(0, Math.min(220, resp.length())));
-        return new JSONObject(resp);
+        try(OutputStream os=c.getOutputStream()){ os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code=c.getResponseCode();
+        InputStream is=code>=200&&code<300?c.getInputStream():c.getErrorStream();
+        String resp=new String(is.readAllBytes(),StandardCharsets.UTF_8);
+        if(code<200||code>=300) throw new Exception("API "+code+" "+resp.substring(0,Math.min(200,resp.length())));
+        return new JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text");
     }
 
-    private JSONObject bodyFor(String text, boolean image) throws Exception {
-        JSONObject body = new JSONObject();
-        JSONArray parts = new JSONArray().put(new JSONObject().put("text", text));
-        body.put("contents", new JSONArray().put(new JSONObject().put("parts", parts)));
-        if (image) {
-            JSONObject cfg = new JSONObject();
-            cfg.put("responseModalities", new JSONArray().put("TEXT").put("IMAGE"));
-            body.put("generationConfig", cfg);
-        }
-        return body;
-    }
-
-    private String askGemini(String key, String q) throws Exception {
-        String system = "Tum YAMAN AI ho, ek advance aur dostana AI assistant. Jawab usi zuban mein do jis mein sawal ho (Roman Urdu, Urdu ya English).";
-        JSONObject json = callApi(key, "gemini-3.5-flash-lite", bodyFor(system + "\n\nSawal: " + q, false));
-        return json.getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
-                   .getJSONArray("parts").getJSONObject(0).getString("text");
-    }
-
-    private Bitmap makeImage(String key, String q) throws Exception {
-        JSONObject json = callApi(key, "gemini-3.1-flash-image", bodyFor(q, true));
-        JSONArray parts = json.getJSONArray("candidates").getJSONObject(0)
-                              .getJSONObject("content").getJSONArray("parts");
-        for (int i=0;i<parts.length();i++) {
-            JSONObject p = parts.getJSONObject(i);
-            if (p.has("inlineData")) {
-                byte[] bytes = Base64.decode(p.getJSONObject("inlineData").getString("data"), Base64.DEFAULT);
-                return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-            }
-        }
-        throw new Exception("Tasveer nahi bani, dobara try karo");
+    private Bitmap makeImage(String q) throws Exception {
+        String encoded=URLEncoder.encode(q,"UTF-8");
+        URL url=new URL("https://image.pollinations.ai/prompt/"+encoded+"?width=1024&height=1024&nologo=true");
+        HttpURLConnection c=(HttpURLConnection)url.openConnection();
+        c.setConnectTimeout(30000); c.setReadTimeout(180000);
+        c.setRequestProperty("User-Agent","YAMAN-AI-App");
+        int code=c.getResponseCode();
+        if(code<200||code>=300) throw new Exception("Image API "+code);
+        try(InputStream is=c.getInputStream()){ Bitmap bmp=BitmapFactory.decodeStream(is);
+            if(bmp==null) throw new Exception("Tasveer nahi bani, dobara try karo"); return bmp; }
     }
 }
