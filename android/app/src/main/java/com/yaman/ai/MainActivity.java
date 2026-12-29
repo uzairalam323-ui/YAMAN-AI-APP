@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         contents.put(new JSONObject().put("parts", new JSONArray().put(part)));
         body.put("contents", contents);
 
-        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setRequestMethod("POST");
         c.setRequestProperty("Content-Type", "application/json");
