@@ -104,10 +104,11 @@ public class MainActivity extends Activity {
         contents.put(new JSONObject().put("parts", new JSONArray().put(part)));
         body.put("contents", contents);
 
-        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=" + URLEncoder.encode(key, "UTF-8"));
+        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent");
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         c.setRequestMethod("POST");
         c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("x-goog-api-key", key);
         c.setDoOutput(true);
         c.setConnectTimeout(30000); c.setReadTimeout(60000);
         try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
