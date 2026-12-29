@@ -31,18 +31,36 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("yaman", MODE_PRIVATE);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#070B14"));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{Color.parseColor("#0B0620"), Color.parseColor("#071A2E"), Color.parseColor("#1A0B2E")});
+        root.setBackground(bg);
         root.setPadding(30, 40, 30, 26);
 
+        TextView avatar = new TextView(this);
+        avatar.setText("🤖");
+        avatar.setTextSize(52);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(round(Color.parseColor("#FFD166"), 200));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(190,190);
+        alp.gravity = Gravity.CENTER_HORIZONTAL;
+        alp.setMargins(0,10,0,14);
+        root.addView(avatar, alp);
+        android.view.animation.TranslateAnimation bounce =
+            new android.view.animation.TranslateAnimation(0,0,0,-16);
+        bounce.setDuration(700);
+        bounce.setRepeatMode(android.view.animation.Animation.REVERSE);
+        bounce.setRepeatCount(android.view.animation.Animation.INFINITE);
+        avatar.startAnimation(bounce);
+
         TextView title = new TextView(this);
-        title.setText("✦ YAMAN AI");
+        title.setText("✦  YAMAN AI  ✦");
         title.setTextColor(Color.parseColor("#FFD166"));
-        title.setTextSize(30); title.setGravity(Gravity.CENTER);
+        title.setTextSize(34); title.setGravity(Gravity.CENTER);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Chat  •  Image Creation  •  Advance AI");
+        sub.setText("⚡ Advance AI  •  Chat  •  Image Creation ⚡");
         sub.setTextColor(Color.parseColor("#8E9BB5"));
         sub.setGravity(Gravity.CENTER); sub.setPadding(0,4,0,18);
         root.addView(sub);
@@ -55,6 +73,14 @@ public class MainActivity extends Activity {
         keyInput.setBackground(round(Color.parseColor("#131B2E"), 28));
         keyInput.setPadding(28,18,28,18);
         root.addView(keyInput);
+        Button keyBtn = new Button(this);
+        keyBtn.setText("🔑 API Key save hai — badalne ke liye dabao");
+        keyBtn.setTextColor(Color.parseColor("#8E9BB5"));
+        keyBtn.setBackgroundColor(Color.TRANSPARENT);
+        root.addView(keyBtn);
+        if (!keyInput.getText().toString().trim().isEmpty()) keyInput.setVisibility(View.GONE);
+        else keyBtn.setVisibility(View.GONE);
+        keyBtn.setOnClickListener(v -> { keyInput.setVisibility(View.VISIBLE); keyBtn.setVisibility(View.GONE); });
 
         LinearLayout modes = new LinearLayout(this);
         modes.setPadding(0,20,0,10);
@@ -73,8 +99,24 @@ public class MainActivity extends Activity {
         scroll.addView(chatBox);
         root.addView(scroll, new LinearLayout.LayoutParams(-1,0,1f));
 
-        LinearLayout row = new LinearLayout(this);
         input = new EditText(this);
+        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+        LinearLayout chips = new LinearLayout(this);
+        String[] ideas = {"Ek kahani sunao", "Motivational quote do", "Ek pyari si tasveer banao", "Mujhe English sikhao"};
+        for (String idea : ideas) {
+            Button chip = new Button(this);
+            chip.setText(idea);
+            chip.setTextColor(Color.parseColor("#FFD166"));
+            chip.setBackground(round(Color.parseColor("#1B2440"), 40));
+            chip.setOnClickListener(v -> input.setText(idea));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2,-2);
+            clp.setMargins(0,6,14,10);
+            chips.addView(chip, clp);
+        }
+        chipScroll.addView(chips);
+        root.addView(chipScroll);
+
+        LinearLayout row = new LinearLayout(this);
         input.setHint("Apna sawal likho...");
         input.setHintTextColor(Color.GRAY);
         input.setTextColor(Color.WHITE);
@@ -102,9 +144,11 @@ public class MainActivity extends Activity {
         input.setHint(img ? "Tasveer ki tafseel likho..." : "Apna sawal likho...");
     }
 
-    private void bubble(String text, boolean mine) {
+    private TextView bubble(String text, boolean mine) {
+        final TextView[] holder = new TextView[1];
         runOnUiThread(() -> {
             TextView t = new TextView(this);
+            holder[0] = t;
             t.setText(text); t.setTextSize(16);
             t.setTextColor(mine ? Color.BLACK : Color.WHITE);
             t.setBackground(round(mine ? Color.parseColor("#FFD166") : Color.parseColor("#182238"), 34));
@@ -115,6 +159,7 @@ public class MainActivity extends Activity {
             chatBox.addView(t, lp);
             scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
         });
+        return holder[0];
     }
 
     private void showImage(Bitmap bmp) {
@@ -137,13 +182,27 @@ public class MainActivity extends Activity {
         prefs.edit().putString("key", key).apply();
         input.setText("");
         bubble(q, true);
-        bubble(imageMode ? "Tasveer ban rahi hai..." : "Soch raha hun...", false);
+        final TextView typing = bubble(imageMode ? "🎨 Tasveer bana raha hun" : "✍️ Likh raha hun", false);
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final int[] dots = {0};
+        final Runnable[] anim = new Runnable[1];
+        anim[0] = () -> {
+            dots[0] = (dots[0] + 1) % 4;
+            StringBuilder sb = new StringBuilder(imageMode ? "🎨 Tasveer bana raha hun" : "✍️ Likh raha hun");
+            for (int i=0;i<dots[0];i++) sb.append(".");
+            if (typing != null) typing.setText(sb.toString());
+            handler.postDelayed(anim[0], 450);
+        };
+        handler.postDelayed(anim[0], 450);
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 if (imageMode) showImage(makeImage(key, q));
                 else bubble(askGemini(key, q), false);
             } catch (Exception e) {
                 bubble("Error: " + e.getMessage(), false);
+            } finally {
+                handler.removeCallbacks(anim[0]);
+                runOnUiThread(() -> { if (typing != null) chatBox.removeView(typing); });
             }
         });
     }
