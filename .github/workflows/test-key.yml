@@ -1,0 +1,12 @@
+name: Test Key
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+        run: |
+          if [[ "$GEMINI_KEY" =~ [[:space:]] ]]; then echo "KEY MEIN KHALI JAGAH HAI"; fi
+          curl -s -o out.json -w "HTTP %{http_code}\n" -H "x-goog-api-key: $GEMINI_KEY" -H "Content-Type: application/json" -d '{"contents":[{"parts":[{"text":"Hi"}]}]}' https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent
+          grep -E '"(message|status|reason)"' out.json || echo "Koi error nahi"
