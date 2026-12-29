@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
         theme.setOnClickListener(v->{ dark=!dark; prefs.edit().putBoolean("dark",dark).apply(); recreate(); });
         Button clear=new Button(this); clear.setText("🗑️ Chat History Saaf Karo");
         clear.setBackground(round(card(),30)); clear.setTextColor(textCol()); settingsPanel.addView(clear);
-        clear.setOnClickListener(v->{ history.clear(); prefs.edit().remove("history").apply(); chatBox.removeAllViews();
+        clear.setOnClickListener(v->{ history.clear(); prefs.edit().remove(histKey()).remove("history").apply(); chatBox.removeAllViews();
             bubble(chatBox,chatScroll,"History saaf ho gayi. Nayi baat shuru karte hain!",false); toast("History saaf ✅"); });
         Button logout=new Button(this); logout.setText("🚪 Logout ("+prefs.getString("account","")+")");
         logout.setBackground(round(card(),30)); logout.setTextColor(textCol()); settingsPanel.addView(logout);
