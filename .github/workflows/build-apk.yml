@@ -17,7 +17,9 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         working-directory: android
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: YAMAN-AI-APK

@@ -39,12 +39,40 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs=getSharedPreferences("yaman",MODE_PRIVATE);
         dark=prefs.getBoolean("dark",true);
+        if(prefs.getString("account","").isEmpty()){ showLogin(); return; }
         tts=new TextToSpeech(this,s->{});
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         buildHeader(); buildContent(); buildNav();
         setContentView(root);
         loadHistory(); showPanel(0);
         if(history.isEmpty()) bubble(chatBox,chatScroll,"Assalam o Alaikum! Main YAMAN AI hun. Kuch bhi pocho, main yaad bhi rakhunga.",false);
+    }
+
+    private void showLogin(){
+        LinearLayout login=new LinearLayout(this); login.setOrientation(LinearLayout.VERTICAL);
+        login.setGravity(Gravity.CENTER); login.setPadding(60,60,60,60);
+        GradientDrawable bgd=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{Color.parseColor("#0B0620"),Color.parseColor("#071A2E"),Color.parseColor("#1A0B2E")});
+        login.setBackground(bgd);
+        TextView avatar=new TextView(this); avatar.setText("🤖"); avatar.setTextSize(64);
+        avatar.setGravity(Gravity.CENTER); avatar.setBackground(round(gold(),200));
+        LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(220,220); alp.gravity=Gravity.CENTER_HORIZONTAL;
+        login.addView(avatar,alp);
+        TextView title=new TextView(this); title.setText("✦ YAMAN AI ✦"); title.setTextSize(34);
+        title.setTextColor(gold()); title.setGravity(Gravity.CENTER); title.setTypeface(Typeface.DEFAULT_BOLD);
+        login.addView(title);
+        TextView sub=new TextView(this); sub.setText("Aage badhne ke liye login karo");
+        sub.setTextColor(Color.parseColor("#8E9BB5")); sub.setGravity(Gravity.CENTER); sub.setPadding(0,10,0,40);
+        login.addView(sub);
+        Button g=new Button(this); g.setText("🔵  Google se Login Karo");
+        g.setTextSize(18); g.setTextColor(Color.BLACK); g.setBackground(round(Color.WHITE,40));
+        g.setPadding(40,30,40,30); login.addView(g);
+        g.setOnClickListener(v->{
+            Intent i=android.accounts.AccountManager.newChooseAccountIntent(null,null,
+                new String[]{"com.google"},null,null,null,null);
+            startActivityForResult(i,99);
+        });
+        setContentView(login);
     }
 
     private void buildHeader(){
@@ -142,6 +170,9 @@ public class MainActivity extends Activity {
         clear.setBackground(round(card(),30)); clear.setTextColor(textCol()); settingsPanel.addView(clear);
         clear.setOnClickListener(v->{ history.clear(); prefs.edit().remove("history").apply(); chatBox.removeAllViews();
             bubble(chatBox,chatScroll,"History saaf ho gayi. Nayi baat shuru karte hain!",false); toast("History saaf ✅"); });
+        Button logout=new Button(this); logout.setText("🚪 Logout ("+prefs.getString("account","")+")");
+        logout.setBackground(round(card(),30)); logout.setTextColor(textCol()); settingsPanel.addView(logout);
+        logout.setOnClickListener(v->{ prefs.edit().remove("account").apply(); recreate(); });
         TextView about=new TextView(this);
         about.setText("\nYAMAN AI v2.0\nChat, Image Creation, Voice aur Memory ke sath.\nBanaya gaya Yaman ke liye ❤️");
         about.setTextColor(Color.parseColor("#8E9BB5")); settingsPanel.addView(about);
@@ -200,7 +231,7 @@ public class MainActivity extends Activity {
 
     private void sendChat(){
         String q=input.getText().toString().trim(); if(q.isEmpty()) return;
-        String key=prefs.getString("key","");
+        String key=BuildConfig.GEMINI_KEY.isEmpty()?prefs.getString("key",""):BuildConfig.GEMINI_KEY;
         if(key.isEmpty()){ bubble(chatBox,chatScroll,"Pehle Settings mein apni Gemini API key save karo ⚙️",false); showPanel(2); return; }
         input.setText(""); bubble(chatBox,chatScroll,q,true);
         history.add(new String[]{"user",q});
@@ -211,7 +242,7 @@ public class MainActivity extends Activity {
                 history.add(new String[]{"model",ans}); saveHistory();
                 runOnUiThread(()->{ if(b!=null) b.setOnLongClickListener(v->{
                     tts.speak(ans,TextToSpeech.QUEUE_FLUSH,null,"yaman"); return true; }); });
-            }catch(Exception e){ stopTyping(chatBox,ty); bubble(chatBox,chatScroll,"Error: "+e.getMessage(),false); }
+            }catch(Exception e){ stopTyping(chatBox,ty); bubble(chatBox,chatScroll,"😔 Kuch masla ho gaya. Dobara try karo, main yahin hun.",false); }
         });
     }
 
@@ -227,7 +258,7 @@ public class MainActivity extends Activity {
                     iv.setOnClickListener(v->saveToGallery(bmp));
                     imgScroll.post(()->imgScroll.fullScroll(ScrollView.FOCUS_DOWN)); });
                 bubble(imageBox,imgScroll,"Tasveer tayyar hai 🎉 Save karne ke liye tasveer par dabao.",false);
-            }catch(Exception e){ stopTyping(imageBox,ty); bubble(imageBox,imgScroll,"Error: "+e.getMessage(),false); }
+            }catch(Exception e){ stopTyping(imageBox,ty); bubble(imageBox,imgScroll,"😔 Tasveer nahi ban saki. Dobara try karo.",false); }
         });
     }
 
@@ -244,6 +275,11 @@ public class MainActivity extends Activity {
 
     protected void onActivityResult(int req,int res,Intent data){
         super.onActivityResult(req,res,data);
+        if(req==99 && res==RESULT_OK && data!=null){
+            String acc=data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+            if(acc!=null){ prefs.edit().putString("account",acc).apply(); recreate(); }
+            return;
+        }
         if(req==7 && res==RESULT_OK && data!=null){
             ArrayList<String> r=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if(r!=null && !r.isEmpty()) input.setText(r.get(0));
