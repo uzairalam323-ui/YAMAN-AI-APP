@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         buildHeader(); buildContent(); buildNav();
         setContentView(root);
-        loadHistory(); showPanel(0);
+        loadHistory(); showPanel(0); addChatBar();
         if(history.isEmpty()) bubble(chatBox,chatScroll,"Assalam o Alaikum! Main YAMAN AI hun. Kuch bhi pocho, main yaad bhi rakhunga.",false);
     }
 
@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
         theme.setOnClickListener(v->{ dark=!dark; prefs.edit().putBoolean("dark",dark).apply(); recreate(); });
         Button clear=new Button(this); clear.setText("🗑️ Chat History Saaf Karo");
         clear.setBackground(round(card(),30)); clear.setTextColor(textCol()); settingsPanel.addView(clear);
-        clear.setOnClickListener(v->{ history.clear(); prefs.edit().remove(histKey()).remove("history").apply(); chatBox.removeAllViews();
+        clear.setOnClickListener(v->{ if(busy) return; history.clear(); prefs.edit().remove(histKey()).remove("history").apply(); chatBox.removeAllViews();
             bubble(chatBox,chatScroll,"History saaf ho gayi. Nayi baat shuru karte hain!",false); toast("History saaf ✅"); });
         Button logout=new Button(this); logout.setText("🚪 Logout ("+prefs.getString("account","")+")");
         logout.setBackground(round(card(),30)); logout.setTextColor(textCol()); settingsPanel.addView(logout);
@@ -229,20 +229,62 @@ public class MainActivity extends Activity {
         runOnUiThread(()->box.removeView(t));
     }
 
+    private volatile boolean busy=false;
+    private void addChatBar(){
+        LinearLayout bar=new LinearLayout(this);
+        Button n=new Button(this); n.setText("➕ Nayi chat");
+        Button m=new Button(this); m.setText("💬 Meri chats");
+        for(Button x:new Button[]{n,m}){ x.setAllCaps(false); x.setBackground(round(card(),40)); x.setTextColor(textCol());
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1); lp.setMargins(6,0,6,8); bar.addView(x,lp); }
+        n.setOnClickListener(v->newChat());
+        m.setOnClickListener(v->showChats());
+        chatPanel.addView(bar,0);
+    }
+    private void newChat(){
+        if(busy){ toast("Pehle jawab aane do"); return; }
+        if(history.isEmpty()){ toast("Yeh chat abhi khali hai"); return; }
+        String id="chat"+System.currentTimeMillis();
+        prefs.edit().putString("chat_ids",prefs.getString("chat_ids","chat1")+","+id).apply();
+        openChat(id);
+    }
+    private void openChat(String id){
+        saveHistory();
+        prefs.edit().putString("current_chat",id).apply();
+        history.clear(); chatBox.removeAllViews(); loadHistory();
+        if(history.isEmpty()) bubble(chatBox,chatScroll,"Nayi chat shuru! Kuch bhi pocho.",false);
+    }
+    private String chatTitle(String id){
+        try{ String s=prefs.getString("history_"+id,"");
+            if(s.isEmpty() && id.equals("chat1")) s=prefs.getString("history","");
+            JSONArray a=new JSONArray(s);
+            for(int i=0;i<a.length();i++) if(a.getJSONArray(i).getString(0).equals("user")){
+                String t=a.getJSONArray(i).getString(1); return t.length()>30?t.substring(0,30)+"...":t; }
+        }catch(Exception ignored){}
+        return "Nayi chat";
+    }
+    private void showChats(){
+        if(busy){ toast("Pehle jawab aane do"); return; }
+        saveHistory();
+        final String[] ids=prefs.getString("chat_ids","chat1").split(",");
+        String[] names=new String[ids.length];
+        for(int i=0;i<ids.length;i++) names[i]=chatTitle(ids[i]);
+        new android.app.AlertDialog.Builder(this).setTitle("Meri chats").setItems(names,(d,w)->openChat(ids[w])).show();
+    }
+
     private void sendChat(){
-        String q=input.getText().toString().trim(); if(q.isEmpty()) return;
+        String q=input.getText().toString().trim(); if(q.isEmpty()) return; if(busy) return;
         String key=BuildConfig.GEMINI_KEY.isEmpty()?prefs.getString("key",""):BuildConfig.GEMINI_KEY;
         if(key.isEmpty()){ bubble(chatBox,chatScroll,"Pehle Settings mein apni Gemini API key save karo ⚙️",false); showPanel(2); return; }
         input.setText(""); bubble(chatBox,chatScroll,q,true);
-        history.add(new String[]{"user",q});
+        history.add(new String[]{"user",q}); busy=true;
         TextView ty=typing(chatBox,chatScroll,"✍️ Likh raha hun");
         Executors.newSingleThreadExecutor().execute(()->{
             try{ String ans=askGemini(key); stopTyping(chatBox,ty);
                 TextView b=bubble(chatBox,chatScroll,ans,false);
-                history.add(new String[]{"model",ans}); saveHistory();
+                history.add(new String[]{"model",ans}); saveHistory(); busy=false;
                 runOnUiThread(()->{ if(b!=null) b.setOnLongClickListener(v->{
                     tts.speak(ans,TextToSpeech.QUEUE_FLUSH,null,"yaman"); return true; }); });
-            }catch(Exception e){ stopTyping(chatBox,ty); bubble(chatBox,chatScroll,"😔 Kuch masla ho gaya. Dobara try karo, main yahin hun.",false); }
+            }catch(Exception e){ busy=false; stopTyping(chatBox,ty); bubble(chatBox,chatScroll,"😔 Kuch masla ho gaya. Dobara try karo, main yahin hun.",false); }
         });
     }
 
