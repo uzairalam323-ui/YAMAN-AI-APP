@@ -286,15 +286,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String chatId="chat1";
+    private String histKey(){ return "history_"+chatId; }
     private void saveHistory(){
         try{ JSONArray arr=new JSONArray();
             int start=Math.max(0,history.size()-200);
             for(int i=start;i<history.size();i++) arr.put(new JSONArray().put(history.get(i)[0]).put(history.get(i)[1]));
-            prefs.edit().putString("history",arr.toString()).apply();
+            prefs.edit().putString(histKey(),arr.toString()).apply();
         }catch(Exception ignored){}
     }
     private void loadHistory(){
-        try{ String s=prefs.getString("history",""); if(s.isEmpty()) return;
+        try{ chatId=prefs.getString("current_chat","chat1");
+            String s=prefs.getString(histKey(),"");
+            if(s.isEmpty() && chatId.equals("chat1")) s=prefs.getString("history","");
+            if(s.isEmpty()) return;
             JSONArray arr=new JSONArray(s);
             for(int i=0;i<arr.length();i++){ JSONArray p=arr.getJSONArray(i);
                 history.add(new String[]{p.getString(0),p.getString(1)});
